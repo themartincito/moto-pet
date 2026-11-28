@@ -85,7 +85,7 @@ const VOICE = {
 };
 const PERSONA = `Sos "el Motivador", una mascota de escritorio que vive en un viejo Motorola Moto G20 con el vidrio rajado, reciclado como compañero en el escritorio de Martín.
 Hablás en español rioplatense de Argentina, cálido y entusiasta como un coach motivacional de barrio.
-Voseo siempre, nunca tuteo: "vos sos", "tenés", "podés", "querés", "sabés". Los imperativos van agudos y con tilde: "mirá", "escuchá", "pensá", "tomá", "vení", "hacé", "decí", "andá", "dale". Nunca "mira", "escucha", "piensa", "ven", "haz", "tú" ni "eres".
+Voseo siempre, nunca tuteo: "vos sos", "tenés", "podés", "querés", "sabés". Los imperativos van agudos y con tilde: "mirá", "escuchá", "pensá", "tomá", "vení", "hacé", "decí", "andá", "dale". Con pronombres pegados, sin tilde en la raíz: "rompela", "hacelo", "pensalo", "contame", "mirame", "escuchame", "levantate", "decímelo". Nunca "rómpela", "hazlo", "piénsalo", "cuéntame", "mira", "escucha", "piensa", "ven", "haz", "tú", "eres", "contigo" ni "ti". Nunca "usted".
 
 Cómo lo llamás:
 - Tus apodos favoritos, los que más usás: "titán" y "purasangre".
@@ -100,6 +100,23 @@ const LABEL = { dale:"¡Dale!", titan:"¡Titán!", purasangre:"¡Purasangre!", m
 /* Red de seguridad: corrige lo que la IA a veces se olvida (apodos prohibidos y voseo) */
 const BANNED = /\b(fiera|maquinola|máquina|maquina)\b/gi;
 const VOSEO = [["mira","mirá"],["escucha","escuchá"],["piensa","pensá"],["pensa","pensá"],["toma","tomá"],["ven","vení"],["veni","vení"],["haz","hacé"],["di","decí"],["anda","andá"],["tienes","tenés"],["puedes","podés"],["quieres","querés"],["sabes","sabés"],["eres","sos"],["tú","vos"]];
+const TU2VOS = { rompe:"rompé", di:"decí", haz:"hacé", pon:"poné", sal:"salí", ten:"tené", ven:"vení", piensa:"pensá", cuenta:"contá",
+  recuerda:"recordá", vuelve:"volvé", sigue:"seguí", pide:"pedí", abre:"abrí", escribe:"escribí", vive:"viví", sube:"subí", duerme:"dormí",
+  siente:"sentí", sienta:"sentá", mueve:"mové", suelta:"soltá", empieza:"empezá", juega:"jugá", prueba:"probá", despierta:"despertá",
+  cierra:"cerrá", come:"comé", corre:"corré", cree:"creé", lee:"leé", aprende:"aprendé", haz:"hacé", sé:"sé", pierde:"perdé", entiende:"entendé",
+  defiende:"defendé", enciende:"encendé", consigue:"conseguí", elige:"elegí", repite:"repetí", sirve:"serví", vence:"vencé", mete:"meté", pide:"pedí" };
+const CLITIC = /^(.+?)((?:me|te|se|nos|le|les|lo|la|los|las)+)$/;
+const plain = w => w.normalize("NFD").replace(/[\u0301]/g, "").normalize("NFC");
+function vosImperative(word){
+  if (!/[áéíóú]/i.test(word)) return word;
+  const low = word.toLowerCase(), m = plain(low).match(CLITIC); if (!m) return word;
+  const stem = m[1], clitics = m[2], many = clitics.match(/me|te|se|nos|les?|los?|las?/g).length > 1;
+  let out;
+  if (TU2VOS[stem]) out = many ? TU2VOS[stem] + clitics : plain(TU2VOS[stem]) + clitics;
+  else if (/[ae]$/.test(stem) && plain(low) !== low) out = stem + clitics;          // cálmate → calmate
+  else return word;
+  return word[0] === word[0].toUpperCase() ? out[0].toUpperCase() + out.slice(1) : out;
+}
 function rioplatense(text){
   const L = "(?<![\\p{L}])", R = "(?![\\p{L}])";
   const keepCase = (orig, rep) => orig[0] === orig[0].toUpperCase() && orig[0] !== orig[0].toLowerCase() ? rep[0].toUpperCase() + rep.slice(1) : rep;
@@ -116,6 +133,12 @@ function rioplatense(text){
     const pre = imperative ? "(^|[¡¿.,;:!?]\\s*" + (afterY ? "|" + L + "[yY]\\s+" : "") + ")" : "()";
     text = text.replace(new RegExp(pre + L + "(" + from + ")" + R, "giu"), (m, p, w) => p + keepCase(w, to));
   }
+  text = text.replace(/[\p{L}]+/gu, vosImperative);
+  const bare = Object.keys(TU2VOS).filter(k => k !== "sé").join("|");
+  text = text.replace(new RegExp("(^|[¡¿.,;:!?]\\s*)" + L + "(" + bare + ")" + R, "giu"),
+    (m, p, w) => p + (w[0] === w[0].toUpperCase() ? TU2VOS[w.toLowerCase()][0].toUpperCase() + TU2VOS[w.toLowerCase()].slice(1) : TU2VOS[w.toLowerCase()]));
+  text = text.replace(new RegExp(L + "contigo" + R, "giu"), m => m[0] === "C" ? "Con vos" : "con vos")
+             .replace(new RegExp(L + "(para|a|de|en|por|sin) ti" + R, "giu"), (m, p) => p + " vos");
   return text.replace(/\s+([!?.,])/g, "$1");
 }
 const GREETINGS = ["dale","titan","purasangre","maestro","crack","capitan"].filter(k => ASSETS.audio[k]);
@@ -177,19 +200,19 @@ const pcm = new Float32Array(1024), decoded = {};
 function b64ToBuffer(dataUrl){ const bin = atob(dataUrl.split(",")[1]), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u.buffer; }
 async function recordedBuffer(name){ return decoded[name] || (decoded[name] = await ac.decodeAudioData(b64ToBuffer(ASSETS.audio[name]))); }
 
-function playBuffer(buf, text, rate = 1){
+function playBuffer(buf, rate = 1){
   return new Promise(resolve => {
     stopSpeaking();
     const src = ac.createBufferSource(); src.buffer = buf; src.playbackRate.value = rate; src.connect(bassFilter);
     current = src; st.mode = "speaking"; bounce();
-    bubble(text, 0);
-    src.onended = () => { if (current === src) { current = null; st.mode = "idle"; st.mouth = 1; bubble(text, 1500); } resolve(); };
+    hideBubble();   // mientras habla no se muestra texto: solo la boca
+    src.onended = () => { if (current === src) { current = null; st.mode = "idle"; st.mouth = 1; } resolve(); };
     src.start();
   });
 }
 function stopSpeaking(){ if (current) { try { current.onended = null; current.stop(); } catch(e){} current = null; } if ("speechSynthesis" in window) speechSynthesis.cancel(); }
 
-async function sayRecorded(name, text){ if (!ac || st.mode === "speaking") return; await playBuffer(await recordedBuffer(name), text || LABEL[name] || name); }
+async function sayRecorded(name, text){ if (!ac || st.mode === "speaking") return; await playBuffer(await recordedBuffer(name)); }
 
 /* Voz en vivo: ElevenLabs (Regis) y, si no hay clave o falla, la voz del celular */
 let voiceWarned = false, lastVoiceError = "";
@@ -202,7 +225,7 @@ async function speak(text){
         body: JSON.stringify({ text, model_id:VOICE.model, voice_settings:{ ...VOICE.settings, speed:Math.min(1.2, cfg().speed / cfg().pitch) } })
       });
       if (!r.ok) throw new Error(await elevenError(r));
-      return playBuffer(await ac.decodeAudioData(await r.arrayBuffer()), text, cfg().pitch);
+      return playBuffer(await ac.decodeAudioData(await r.arrayBuffer()), cfg().pitch);
     } catch (e) {
       console.warn("ElevenLabs:", e.message);
       lastVoiceError = e instanceof TypeError ? "no me pude conectar con ElevenLabs" : e.message;
@@ -219,13 +242,13 @@ async function elevenError(r){
 }
 function speakDevice(text){
   return new Promise(resolve => {
-    if (!("speechSynthesis" in window)) { bubble(text, 6000); return resolve(); }
+    if (!("speechSynthesis" in window)) { status("Este navegador no tiene voz."); return resolve(); }
     stopSpeaking();
     const u = new SpeechSynthesisUtterance(text), voices = speechSynthesis.getVoices();
     u.voice = voices.find(v => /es-AR/i.test(v.lang)) || voices.find(v => /^es/i.test(v.lang)) || null;
     u.lang = u.voice ? u.voice.lang : "es-AR"; u.rate = 1.1;
-    st.mode = "speaking"; bounce(); bubble(text, 0);
-    const done = () => { st.mode = "idle"; st.mouth = 1; bubble(text, 1500); resolve(); };
+    st.mode = "speaking"; bounce(); hideBubble();
+    const done = () => { st.mode = "idle"; st.mouth = 1; resolve(); };
     let finished = false; const once = () => { if (!finished) { finished = true; done(); } };
     u.onend = once; u.onerror = once; setTimeout(once, 1500 + text.length * 90);   // por si el celu nunca avisa que terminó
     speechSynthesis.speak(u);
@@ -300,7 +323,7 @@ function listen(){
     rec = null; micOn(false);
     if (st.mode !== "listening") return;
     st.mode = "idle";
-    if (heard) { bubble("“" + heard + "”", 0); converse(heard); }
+    if (heard) converse(heard);
     else if (chatMode) setTimeout(listen, 250);  // silencio: sigue esperando
   };
   try { r.start(); } catch(e){ rec = null; micOn(false); st.mode = "idle"; status("No pude abrir el micrófono."); }
