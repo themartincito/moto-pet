@@ -14,7 +14,7 @@
   #face.bounce { animation:bo .35s ease-out; }
   @keyframes bo { 30% { transform:translateX(-50%) translateY(-2%) scale(1.02); } }
   #bubble { position:absolute; left:50%; top:4vh; transform:translateX(-50%) scale(.85); opacity:0; width:max-content; max-width:88vw; box-sizing:border-box;
-    background:#fff; color:#1e1e1e; border-radius:10px; box-shadow:0 5px 0 rgba(0,0,0,.18);
+    background:#fff; color:#1e1e1e; border-radius:10px; filter:drop-shadow(0 5px 0 rgba(0,0,0,.18));
     padding:10px 20px 12px; font-family:'VT323',monospace; font-size:clamp(26px,7.4vw,42px); line-height:1.05; text-align:center; transition:transform .15s, opacity .15s; z-index:4; }
   #bubble::after { content:""; position:absolute; left:50%; bottom:-16px; transform:translateX(-50%); border:16px solid transparent; border-bottom:0; border-top-color:#fff; }
   #bubbleText { white-space:pre-line; }
@@ -24,17 +24,15 @@
   @keyframes mv { 50% { transform:translateY(3px); } }
   #measure { position:absolute; visibility:hidden; left:-9999px; top:0; }
   #bubble.show { opacity:1; transform:translateX(-50%) scale(1); }
-  /* Nube de "soñando": globo de pensamiento con burbujitas que bajan hasta la cabeza */
-  #dream { position:absolute; width:min(68vw,420px); height:calc(min(68vw,420px) * .5); opacity:0; transform:scale(.6); transform-origin:15% 100%; transition:opacity .4s, transform .4s; pointer-events:none; z-index:3; }
-  #dream.on { opacity:1; transform:scale(1); }
-  #dream .cloud { position:absolute; inset:18% 4% 8% 4%; background:#fff; border-radius:999px; filter:drop-shadow(0 6px 0 rgba(0,0,0,.18)); }
-  #dream .cloud::before, #dream .cloud::after { content:""; position:absolute; background:#fff; border-radius:50%; }
-  #dream .cloud::before { width:46%; height:120%; left:14%; top:-48%; }
-  #dream .cloud::after { width:38%; height:100%; right:12%; top:-36%; }
-  #dream i { position:absolute; background:#fff; border-radius:50%; filter:drop-shadow(0 4px 0 rgba(0,0,0,.18)); }
-  #dream .d1 { width:9%; height:18%; left:2%; bottom:-14%; }
-  #dream .d2 { width:5%; height:10%; left:-6%; bottom:-34%; }
-  #dream .zs { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; gap:.25em; font-family:'VT323',monospace; color:#e20058; font-size:calc(min(68vw,420px) * .2); padding-top:6%; }
+  /* Globo de "dormido": el mismo cuadro que el de hablar, pero en vez del piquito tiene dos burbujitas a la derecha */
+  #dream { position:absolute; left:50%; top:4vh; transform:translateX(-50%) scale(.85); opacity:0; box-sizing:border-box;
+    background:#fff; border-radius:10px; filter:drop-shadow(0 5px 0 rgba(0,0,0,.18));
+    padding:6px 28px 8px; font-family:'VT323',monospace; font-size:clamp(26px,7.4vw,42px); line-height:1.05; transition:transform .25s, opacity .25s; pointer-events:none; z-index:3; }
+  #dream.on { opacity:1; transform:translateX(-50%) scale(1); }
+  #dream i { position:absolute; background:#fff; border-radius:50%; }
+  #dream .d1 { width:18px; height:18px; right:22%; bottom:-28px; }
+  #dream .d2 { width:10px; height:10px; right:16%; bottom:-48px; }
+  #dream .zs { display:flex; align-items:baseline; justify-content:center; gap:.3em; color:#e20058; }
   #dream .zs span { opacity:0; }
   #dream.on .zs span { animation:zz 2.4s infinite; }
   #dream.on .zs span:nth-child(2) { animation-delay:.4s; font-size:1.25em; }
@@ -92,7 +90,7 @@
 <div id="stage"><canvas id="face" width="240" height="320"></canvas></div>
 <div id="bubble"><div id="bubbleText"></div><span id="more">▼</span></div>
 <div id="measure"></div>
-<div id="dream"><div class="cloud"></div><i class="d1"></i><i class="d2"></i><div class="zs"><span>z</span><span>z</span><span>Z</span></div></div>
+<div id="dream"><i class="d1"></i><i class="d2"></i><div class="zs"><span>z</span><span>z</span><span>Z</span></div></div>
 <div id="status"></div>
 <button id="gear" aria-label="Ajustes">⚙</button>
 <video id="cam" playsinline muted></video>
@@ -193,7 +191,9 @@ function rioplatense(text){
              .replace(new RegExp(L + "(para|a|de|en|por|sin) ti" + R, "giu"), (m, p) => p + " vos");
   return agudo(text).replace(/\s+([!?.,])/g, "$1");
 }
-const GREETINGS = ["¡Dale!", "¡Titán!", "¡Purasangre!", "¡Maestro!", "¡Crack!", "¡Capitán!", "¡Volviste, titán!", "¡Acá estoy, purasangre!"];
+// Frases enteras: ElevenLabs inventa sonidos raros con textos de una sola palabra
+const GREETINGS = ["¡Volviste, titán! ¿Seguimos?", "¡Acá estoy, purasangre! ¿En qué andás?", "¡Hola de nuevo, titán! ¿Cómo venís?", "¡Ey, purasangre! Me había quedado dormido."];
+const HELLO = "Hola... purasangre, ¿cómo estás hoy?";
 
 const $ = id => document.getElementById(id);
 const pick = arr => arr[Math.floor(Math.random() * arr.length)];
@@ -241,19 +241,8 @@ function placeBubble(){
   b.style.top = Math.max(12, Math.round((free - h) / 2)) + "px";
 }
 function placeDream(){
-  const d = $("dream"); d.style.width = d.style.height = ""; d.querySelector(".zs").style.fontSize = "";
-  let c = cv.getBoundingClientRect(), w = d.offsetWidth, h = d.offsetHeight;
-  if (c.top <= h + 70) {                                  // celu acostado: achica la nube para que entre al costado
-    w = Math.max(150, Math.min(w, innerWidth - c.right + c.width * 0.05 - 12)); h = w * 0.5;
-    d.style.width = w + "px"; d.style.height = h + "px"; d.querySelector(".zs").style.fontSize = (w * 0.2) + "px";
-  }
-  if (c.top > h + 70) {                                   // hay lugar arriba de la cabeza (celu parado)
-    d.style.left = Math.min(innerWidth - w - 8, c.left + c.width * 0.42) + "px";
-    d.style.top = (c.top - h - 48) + "px";
-  } else {                                                // celu acostado: la nube va al costado
-    d.style.left = Math.min(innerWidth - w - 8, c.right - c.width * 0.05) + "px";
-    d.style.top = Math.max(56, c.top + c.height * 0.08) + "px";
-  }
+  const d = $("dream"), free = innerHeight - cv.getBoundingClientRect().height, h = d.offsetHeight;
+  d.style.top = Math.max(12, Math.round((free - h - 40) / 2)) + "px";      // mismo lugar que el globo de hablar
 }
 function bubble(text, ms){ const b = $("bubble"); $("bubbleText").textContent = text; $("more").classList.remove("on"); b.className = "show"; placeBubble(); clearTimeout(bubble.t); if (ms) bubble.t = setTimeout(() => b.classList.remove("show"), ms); }
 function hideBubble(){ clearTimeout(bubble.t); $("bubble").className = ""; }
@@ -610,7 +599,7 @@ $("start").addEventListener("click", async () => {
   goFullscreen();
   keepScreenOn(); requestAnimationFrame(tick);
   if (!cfg().gemini) status("Tocá ⚙ y cargá la clave de Gemini para charlar");
-  speak("¡Dale!"); initCamera();
+  speak(HELLO); initCamera();
 });
 $("stage").addEventListener("click", () => { if (!ac) return; goFullscreen(); if (st.mode === "sleeping") { wake(false); chatMode = true; return; } toggleChat(); });
 addEventListener("keydown", e => { if (ac && e.key === " " && document.activeElement.tagName !== "INPUT") { e.preventDefault(); toggleChat(); } });
