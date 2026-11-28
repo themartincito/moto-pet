@@ -6,16 +6,18 @@
 <meta name="theme-color" content="#e20058">
 <title>Moto Pet</title>
 <link rel="manifest" href="manifest.webmanifest">
-<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Pixelify+Sans:wght@500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
 <style>
   html,body { margin:0; height:100%; background:#e20058; overflow:hidden; font-family:'Press Start 2P',monospace; -webkit-user-select:none; user-select:none; touch-action:manipulation; }
   #stage { position:absolute; inset:0; }
   #face { position:absolute; left:50%; bottom:0; transform:translateX(-50%); image-rendering:pixelated; display:block; }
   #face.bounce { animation:bo .35s ease-out; }
   @keyframes bo { 30% { transform:translateX(-50%) translateY(-2%) scale(1.02); } }
-  #bubble { position:absolute; left:50%; top:4vh; transform:translateX(-50%) scale(.8); opacity:0; width:max-content; max-width:88vw; box-sizing:border-box;
-    background:#f8f8f8; color:#383838; border:4px solid #3c4a6e; border-radius:10px; box-shadow:inset 0 0 0 3px #a8b8d8, 0 4px 0 rgba(0,0,0,.25);
-    padding:14px 22px; font-family:'Pixelify Sans','Press Start 2P',monospace; font-weight:500; font-size:clamp(18px,5.2vw,30px); line-height:1.35; text-align:center; transition:transform .15s, opacity .15s; z-index:4; }
+  #bubble { position:absolute; left:50%; top:4vh; transform:translateX(-50%) scale(.85); opacity:0; width:max-content; max-width:88vw; box-sizing:border-box;
+    background:#fff; color:#1e1e1e; border-radius:10px; box-shadow:0 5px 0 rgba(0,0,0,.18);
+    padding:10px 20px 12px; font-family:'VT323',monospace; font-size:clamp(26px,7.4vw,42px); line-height:1.05; text-align:center; transition:transform .15s, opacity .15s; z-index:4; }
+  #bubble::after { content:""; position:absolute; left:50%; bottom:-16px; transform:translateX(-50%); border:16px solid transparent; border-bottom:0; border-top-color:#fff; }
+  #bubbleText { max-height:3.15em; overflow:hidden; }
   #bubble.show { opacity:1; transform:translateX(-50%) scale(1); }
   #zzz { position:absolute; right:12vw; top:18vh; color:#fff; font-size:clamp(16px,6vw,34px); opacity:0; text-shadow:3px 3px 0 #202020; }
   #zzz.on { animation:zz 2.4s infinite; }
@@ -28,6 +30,7 @@
   #settings { display:none; justify-content:flex-start; overflow-y:auto; text-align:left; align-items:stretch; }
   #settings label { font-size:10px; color:#ffd84a; display:block; margin:14px 0 6px; }
   #settings input[type=range] { padding:0; border:none; background:none; accent-color:#e20058; }
+  #settings textarea { width:100%; box-sizing:border-box; font-family:monospace; font-size:14px; padding:10px; border-radius:6px; border:2px solid #555; background:#2c2c2c; color:#fff; resize:vertical; }
   #settings input { width:100%; box-sizing:border-box; font-family:monospace; font-size:15px; padding:10px; border-radius:6px; border:2px solid #555; background:#2c2c2c; color:#fff; }
   #settings .hint { font-size:9px; color:#aaa; line-height:1.8; margin-top:6px; }
   #settings .row { display:flex; gap:10px; margin-top:20px; }
@@ -57,6 +60,9 @@
     <label for="kBass">Graves: <span id="vBass"></span></label>
     <input id="kBass" type="range" min="0" max="12" step="1">
     <div class="hint">Los graves se suman acá en el celu (ElevenLabs no tiene control de graves).</div>
+    <label for="kNotes">Memoria (lo que sabe de vos)</label>
+    <textarea id="kNotes" rows="6" placeholder="Se completa sola a medida que charlan. Podés editarla."></textarea>
+    <div class="row" style="margin-top:8px"><button class="btn alt" id="sForget" type="button">Borrar memoria</button></div>
     <label for="kModel">Modelo de Gemini</label>
     <input id="kModel" type="text" autocomplete="off" placeholder="automático">
     <div class="hint">Vacío = elige solo el más liviano disponible.<br>Las claves quedan guardadas solo en este celular.</div>
@@ -66,7 +72,7 @@
 </div>
 
 <div id="stage"><canvas id="face" width="240" height="320"></canvas></div>
-<div id="bubble"></div>
+<div id="bubble"><div id="bubbleText"></div></div>
 <div id="zzz">z z Z</div>
 <div id="status"></div>
 <button id="gear" aria-label="Ajustes">⚙</button>
@@ -97,7 +103,7 @@ Tenés memoria de esta charla: todo lo que dijeron antes está en la conversaci�
 
 Tus respuestas se leen en voz alta: una o dos oraciones, máximo 35 palabras, sin emojis, sin listas, sin asteriscos ni formato.
 Si te pregunta algo concreto, respondé de verdad y útil, y cerrá con un empujón motivador. No inventes datos que no sabés: si no sabés algo, decilo con onda.`;
-const TIMING = { pauseMinutes:45, sleepAfterSec:20, greetAfterAwaySec:15, historyTurns:8 };
+const TIMING = { pauseMinutes:45, sleepAfterSec:20, greetAfterAwaySec:15 };
 const LABEL = { dale:"¡Dale!", titan:"¡Titán!", purasangre:"¡Purasangre!", magico:"¡Mágico!", maestro:"¡Maestro!", fiera:"¡Fiera!", crack:"¡Crack!", bestia:"¡Bestia!", capitan:"¡Capitán!", fenomeno:"¡Fenómeno!", maquina:"¡Máquina!", dueno_del_circo:"¡Dueño del circo!", nave_espacial:"¡Nave espacial!", animal_mitologico:"¡Animal mitológico!", monstruo_del_lago_ness:"¡Monstruo del lago Ness!", titan_de_las_pampas:"¡Titán de las pampas!", faraon_del_asfalto:"¡Faraón del asfalto!", gladiador_romano:"¡Gladiador romano!", terremoto_de_facha:"¡Terremoto de facha!", tsunami_de_magia:"¡Tsunami de magia!", dios_de_dioses:"¡Dios de dioses!", cometa_interestelar:"¡Cometa interestelar!", fuera_de_serie:"¡Fuera de serie!", big_bang_de_facha:"¡Big bang de facha!", edicion_limitada:"¡Edición limitada!", reloj_suizo:"¡Reloj suizo!" };
 /* Red de seguridad: corrige lo que la IA a veces se olvida (apodos prohibidos y voseo) */
 const BANNED = /\b(fiera|maquinola|máquina|maquina)\b/gi;
@@ -190,7 +196,7 @@ function placeBubble(){
   const b = $("bubble"), free = innerHeight - cv.getBoundingClientRect().height, h = b.offsetHeight;
   b.style.top = Math.max(12, Math.round((free - h) / 2)) + "px";
 }
-function bubble(text, ms){ const b = $("bubble"); b.textContent = text; b.className = "show"; placeBubble(); clearTimeout(bubble.t); if (ms) bubble.t = setTimeout(() => b.classList.remove("show"), ms); }
+function bubble(text, ms){ const b = $("bubble"); $("bubbleText").textContent = text; $("bubbleText").scrollTop = 0; b.className = "show"; placeBubble(); clearTimeout(bubble.t); if (ms) bubble.t = setTimeout(() => b.classList.remove("show"), ms); }
 function hideBubble(){ clearTimeout(bubble.t); $("bubble").className = ""; }
 function status(t){ $("status").textContent = t || ""; }
 function bounce(){ cv.classList.remove("bounce"); void cv.offsetWidth; cv.classList.add("bounce"); }
@@ -202,19 +208,28 @@ const pcm = new Float32Array(1024), decoded = {};
 function b64ToBuffer(dataUrl){ const bin = atob(dataUrl.split(",")[1]), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u.buffer; }
 async function recordedBuffer(name){ return decoded[name] || (decoded[name] = await ac.decodeAudioData(b64ToBuffer(ASSETS.audio[name]))); }
 
-function playBuffer(buf, rate = 1){
+let speech = null;   // { start, dur } para mover el texto largo mientras habla
+function playBuffer(buf, text, rate = 1){
   return new Promise(resolve => {
     stopSpeaking();
     const src = ac.createBufferSource(); src.buffer = buf; src.playbackRate.value = rate; src.connect(bassFilter);
     current = src; st.mode = "speaking"; bounce();
-    hideBubble();   // mientras habla no se muestra texto: solo la boca
-    src.onended = () => { if (current === src) { current = null; st.mode = "idle"; st.mouth = 1; } resolve(); };
+    showSpeech(text, buf.duration / rate);
+    src.onended = () => { if (current === src) { current = null; st.mode = "idle"; st.mouth = 1; endSpeech(); } resolve(); };
     src.start();
   });
 }
+function showSpeech(text, dur){ if (!text) { hideBubble(); return; } bubble(text, 0); speech = { start:performance.now(), dur:Math.max(dur, 0.5) * 1000 }; }
+function endSpeech(){ speech = null; const t = $("bubbleText"); t.scrollTop = t.scrollHeight; bubble.t = setTimeout(hideBubble, 1800); }
+function scrollSpeech(now){
+  if (!speech) return;
+  const t = $("bubbleText"), extra = t.scrollHeight - t.clientHeight; if (extra <= 0) return;
+  const p = Math.min(1, Math.max(0, ((now - speech.start) / speech.dur - 0.12) / 0.8));   // arranca a moverse cuando ya leíste el principio
+  t.scrollTop = Math.round(p * extra);
+}
 function stopSpeaking(){ if (current) { try { current.onended = null; current.stop(); } catch(e){} current = null; } if ("speechSynthesis" in window) speechSynthesis.cancel(); }
 
-async function sayRecorded(name, text){ if (!ac || st.mode === "speaking") return; await playBuffer(await recordedBuffer(name)); }
+async function sayRecorded(name, text){ if (!ac || st.mode === "speaking") return; await playBuffer(await recordedBuffer(name), text || LABEL[name] || ""); }
 
 /* Voz en vivo: ElevenLabs (Regis) y, si no hay clave o falla, la voz del celular */
 let voiceWarned = false, lastVoiceError = "";
@@ -227,7 +242,7 @@ async function speak(text){
         body: JSON.stringify({ text, model_id:VOICE.model, voice_settings:{ ...VOICE.settings, speed:Math.min(1.2, cfg().speed / cfg().pitch) } })
       });
       if (!r.ok) throw new Error(await elevenError(r));
-      return playBuffer(await ac.decodeAudioData(await r.arrayBuffer()), cfg().pitch);
+      return playBuffer(await ac.decodeAudioData(await r.arrayBuffer()), text, cfg().pitch);
     } catch (e) {
       console.warn("ElevenLabs:", e.message);
       lastVoiceError = e instanceof TypeError ? "no me pude conectar con ElevenLabs" : e.message;
@@ -249,8 +264,8 @@ function speakDevice(text){
     const u = new SpeechSynthesisUtterance(text), voices = speechSynthesis.getVoices();
     u.voice = voices.find(v => /es-AR/i.test(v.lang)) || voices.find(v => /^es/i.test(v.lang)) || null;
     u.lang = u.voice ? u.voice.lang : "es-AR"; u.rate = 1.1;
-    st.mode = "speaking"; bounce(); hideBubble();
-    const done = () => { st.mode = "idle"; st.mouth = 1; resolve(); };
+    st.mode = "speaking"; bounce(); showSpeech(text, (1500 + text.length * 70) / 1000);
+    const done = () => { st.mode = "idle"; st.mouth = 1; endSpeech(); resolve(); };
     let finished = false; const once = () => { if (!finished) { finished = true; done(); } };
     u.onend = once; u.onerror = once; setTimeout(once, 1500 + text.length * 90);   // por si el celu nunca avisa que terminó
     speechSynthesis.speak(u);
@@ -258,7 +273,38 @@ function speakDevice(text){
 }
 
 /* ===================== Cerebro: Gemini ===================== */
-const history = [];
+/* ===================== Memoria permanente (queda guardada en este dispositivo) ===================== */
+const MEMORY = { keepMessages:16, updateEvery:2, maxNotes:1500 };
+function loadJSON(k, d){ try { return JSON.parse(store.get(k)) || d; } catch(e){ return d; } }
+const history = loadJSON("history", []).filter(m => m && m.role && m.parts);   // la charla sigue aunque recargues
+if (history.length && history[0].role !== "user") history.shift();
+let lastChat = store.get("lastChat"), turnsSinceMemory = 0;
+function saveHistory(){ store.set("history", JSON.stringify(history)); store.set("lastChat", new Date().toISOString()); }
+function memoryNotes(){ return store.get("notes"); }
+function systemPrompt(){
+  const now = new Date(), fmt = d => d.toLocaleString("es-AR", { weekday:"long", day:"numeric", month:"long", hour:"2-digit", minute:"2-digit" });
+  let p = PERSONA + "\n\nAhora es " + fmt(now) + ".";
+  if (lastChat) p += " La última vez que charlaron fue el " + fmt(new Date(lastChat)) + ".";
+  const notes = memoryNotes();
+  p += notes ? "\n\nLo que recordás de Martín de charlas anteriores (usalo con naturalidad, sin recitarlo):\n" + notes : "\n\nTodavía no sabés mucho de Martín: si viene al caso, preguntale cosas de él.";
+  return p;
+}
+async function updateMemory(){
+  const key = cfg().gemini; if (!key || history.length < 2) return;
+  try {
+    const model = await geminiModel(key);
+    const chat = history.slice(-8).map(m => (m.role === "user" ? "Martín: " : "Motivador: ") + m.parts[0].text).join("\n");
+    const prompt = `Sos la memoria de una mascota que charla con Martín. Estas son tus notas actuales sobre él:\n${memoryNotes() || "(vacío)"}\n\nY esta es la charla reciente:\n${chat}\n\nDevolvé las notas actualizadas: una lista de viñetas cortas con "- ", solo datos que valga la pena recordar en otro día (nombre, edad, gustos, proyectos, gente importante, planes, cómo se siente con algo importante) y al final una línea "- Última charla: <de qué hablaron, en pocas palabras>". Corregí lo que haya cambiado, no inventes nada que Martín no haya dicho, máximo 15 viñetas. Solo la lista, nada más.`;
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/${model}:generateContent`, {
+      method:"POST", headers:{ "x-goog-api-key":key, "Content-Type":"application/json" },
+      body: JSON.stringify({ contents:[{ role:"user", parts:[{ text:prompt }] }], generationConfig:{ temperature:0.2, maxOutputTokens:700 } })
+    });
+    if (!r.ok) return;
+    const data = await r.json();
+    const notes = ((data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts) || []).map(p => p.text || "").join("").trim();
+    if (notes.startsWith("-")) store.set("notes", notes.slice(0, MEMORY.maxNotes));
+  } catch(e){ console.warn("memoria:", e); }
+}
 let resolvedModel = "";
 async function geminiModel(key){
   const manual = cfg().model.trim();
@@ -278,10 +324,11 @@ async function think(userText){
   if (!key) throw new Error("falta la clave de Gemini (tocá ⚙)");
   const model = await geminiModel(key);
   history.push({ role:"user", parts:[{ text:userText }] });
-  while (history.length > TIMING.historyTurns * 2) history.shift();
+  while (history.length > MEMORY.keepMessages) history.shift();
+  if (history[0].role !== "user") history.shift();
   const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/${model}:generateContent`, {
     method:"POST", headers:{ "x-goog-api-key":key, "Content-Type":"application/json" },
-    body: JSON.stringify({ systemInstruction:{ parts:[{ text:PERSONA }] }, contents:history, generationConfig:{ temperature:0.9, maxOutputTokens:600 } })
+    body: JSON.stringify({ systemInstruction:{ parts:[{ text:systemPrompt() }] }, contents:history, generationConfig:{ temperature:0.9, maxOutputTokens:600 } })
   });
   if (!r.ok) { history.pop(); throw new Error(r.status === 429 ? "llegué al límite gratis por ahora" : "Gemini respondió error " + r.status); }
   const data = await r.json();
@@ -289,6 +336,8 @@ async function think(userText){
   const fixed = rioplatense(text);
   if (!fixed) { history.pop(); throw new Error("me quedé en blanco"); }
   history.push({ role:"model", parts:[{ text:fixed }] });
+  saveHistory();
+  if (++turnsSinceMemory >= MEMORY.updateEvery) { turnsSinceMemory = 0; updateMemory(); }
   return fixed;
 }
 
@@ -306,7 +355,7 @@ async function converse(userText){
    Tocar mientras escucha pausa la charla. */
 const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 let chatMode = false, rec = null;
-function micOn(on){ if (on) bubble("Te escucho...", 0); else if ($("bubble").textContent === "Te escucho...") hideBubble(); }
+function micOn(on){ if (on) bubble("Te escucho...", 0); else if ($("bubbleText").textContent === "Te escucho...") hideBubble(); }
 function stopListening(){ if (rec) { const r = rec; rec = null; try { r.abort(); } catch(e){} } micOn(false); if (st.mode === "listening") st.mode = "idle"; }
 function listen(){
   if (st.mode === "speaking") { stopSpeaking(); st.mode = "idle"; }
@@ -336,7 +385,7 @@ function toggleChat(){
 }
 
 /* ===================== Dormir, despertar y pausa ===================== */
-function sleep(){ if (st.mode === "sleeping" || st.mode === "speaking" || st.mode === "thinking") return; stopListening(); st.mode = "sleeping"; hideBubble(); $("zzz").classList.add("on"); }
+function sleep(){ if (st.mode === "sleeping" || st.mode === "speaking" || st.mode === "thinking") return; if (turnsSinceMemory) { turnsSinceMemory = 0; updateMemory(); } stopListening(); st.mode = "sleeping"; hideBubble(); $("zzz").classList.add("on"); }
 function wake(greet){
   const was = st.mode === "sleeping"; if (was) st.mode = "idle"; $("zzz").classList.remove("on"); bounce();
   const resume = () => { if (chatMode && st.mode === "idle") listen(); };
@@ -362,7 +411,7 @@ function tick(now){
     if (st.everSeen && (Date.now() - st.lastSeen) / 1000 > TIMING.sleepAfterSec) sleep();
     if (st.sitStart && !st.pauseShown && st.mode === "idle" && (Date.now() - st.sitStart) / 60000 > TIMING.pauseMinutes) pauseReminder();
   }
-  draw(); requestAnimationFrame(tick);
+  scrollSpeech(now); draw(); requestAnimationFrame(tick);
 }
 
 /* ===================== Ojos: detección de cara ===================== */
@@ -406,15 +455,20 @@ async function keepScreenOn(){
 
 /* ===================== Ajustes ===================== */
 function showSliders(){ $("vPitch").textContent = (+$("kPitch").value).toFixed(2); $("vSpeed").textContent = (+$("kSpeed").value).toFixed(2); $("vBass").textContent = "+" + $("kBass").value + " dB"; }
-function openSettings(){ const c = cfg(); $("kGemini").value = c.gemini; $("kEleven").value = c.eleven; $("kVoice").value = c.voice; $("kModel").value = c.model; $("kSpeed").value = c.speed; $("kBass").value = c.bass; $("kPitch").value = c.pitch; showSliders(); $("sMsg").textContent = ""; $("settings").style.display = "flex"; }
+function openSettings(){ const c = cfg(); $("kGemini").value = c.gemini; $("kEleven").value = c.eleven; $("kVoice").value = c.voice; $("kModel").value = c.model; $("kSpeed").value = c.speed; $("kBass").value = c.bass; $("kPitch").value = c.pitch; $("kNotes").value = memoryNotes(); showSliders(); $("sMsg").textContent = ""; $("settings").style.display = "flex"; }
 $("kSpeed").addEventListener("input", showSliders); $("kPitch").addEventListener("input", showSliders); $("kBass").addEventListener("input", showSliders);
 function saveSettings(){
   store.set("gemini", $("kGemini").value.trim()); store.set("eleven", $("kEleven").value.trim());
   store.set("voice", $("kVoice").value.trim() || VOICE.id); store.set("model", $("kModel").value.trim());
   store.set("speed", $("kSpeed").value); store.set("bass", $("kBass").value); store.set("pitch", $("kPitch").value);
+  store.set("notes", $("kNotes").value.trim());
   if (bassFilter) bassFilter.gain.value = cfg().bass;
   resolvedModel = ""; voiceWarned = false; status("");
 }
+$("sForget").addEventListener("click", () => {
+  store.set("notes", ""); store.set("history", "[]"); store.set("lastChat", ""); history.length = 0; lastChat = ""; turnsSinceMemory = 0;
+  $("kNotes").value = ""; $("sMsg").textContent = "Memoria borrada.";
+});
 $("gear").addEventListener("click", e => { e.stopPropagation(); openSettings(); });
 $("sSave").addEventListener("click", () => { saveSettings(); $("settings").style.display = "none"; });
 $("sTest").addEventListener("click", async () => {
@@ -430,15 +484,16 @@ function startAudio(){
   analyser = ac.createAnalyser(); analyser.fftSize = 1024;
   bassFilter.connect(analyser); analyser.connect(ac.destination);
 }
+function goFullscreen(){ if (!document.fullscreenElement && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen({ navigationUI:"hide" }).catch(() => {}); }
 $("start").addEventListener("click", async () => {
   $("start").style.display = "none";
   startAudio();
-  try { await document.documentElement.requestFullscreen(); } catch(e){}
+  goFullscreen();
   keepScreenOn(); requestAnimationFrame(tick);
   if (!cfg().gemini) status("Tocá ⚙ y cargá la clave de Gemini para charlar");
   sayRecorded("dale"); initCamera();
 });
-$("stage").addEventListener("click", () => { if (!ac) return; if (st.mode === "sleeping") { wake(false); chatMode = true; return; } toggleChat(); });
+$("stage").addEventListener("click", () => { if (!ac) return; goFullscreen(); if (st.mode === "sleeping") { wake(false); chatMode = true; return; } toggleChat(); });
 addEventListener("keydown", e => { if (ac && e.key === " " && document.activeElement.tagName !== "INPUT") { e.preventDefault(); toggleChat(); } });
 </script>
 </body>
