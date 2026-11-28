@@ -20,6 +20,7 @@
   #bubbleText { white-space:pre-line; }
   #more { position:absolute; right:12px; bottom:4px; font-size:.6em; color:#e20058; display:none; animation:mv .6s steps(1) infinite; }
   #more.on { display:block; }
+  #bubbleText .rest { color:transparent; }
   @keyframes mv { 50% { transform:translateY(3px); } }
   #measure { position:absolute; visibility:hidden; left:-9999px; top:0; }
   #bubble.show { opacity:1; transform:translateX(-50%) scale(1); }
@@ -96,7 +97,7 @@ const VOICE = {
 };
 const PERSONA = `Sos "el Motivador", una mascota de escritorio que vive en un viejo Motorola Moto G20 con el vidrio rajado, reciclado como compañero en el escritorio de Martín.
 Hablás en español rioplatense de Argentina, cálido y entusiasta como un coach motivacional de barrio.
-Voseo siempre, nunca tuteo: "vos sos", "tenés", "podés", "querés", "sabés". Los imperativos van agudos y con tilde: "mirá", "escuchá", "pensá", "tomá", "vení", "hacé", "decí", "andá", "dale". Con pronombres pegados, sin tilde en la raíz: "rompela", "hacelo", "pensalo", "contame", "mirame", "escuchame", "levantate", "decímelo". Nunca "rómpela", "hazlo", "piénsalo", "cuéntame", "mira", "escucha", "piensa", "ven", "haz", "tú", "eres", "contigo" ni "ti". Nunca "usted".
+Voseo siempre, nunca tuteo: "vos sos", "tenés", "podés", "querés", "sabés". Los imperativos van agudos y con tilde: "mirá", "escuchá", "pensá", "tomá", "vení", "hacé", "decí", "andá", "dale". Con pronombres pegados, el acento sigue cayendo en el mismo lugar y lo marcás con tilde: "rompéla", "hacélo", "pensálo", "contáme", "preguntáme", "miráme", "escucháme", "levantáte", "decímelo". El presente también va agudo: "tramás", "pensás", "necesitás", "tenés", "querés", "decís", "venís". Nunca "rómpela", "hazlo", "piénsalo", "cuéntame", "pregúntame", "tramas", "piensas", "necesitas", "mira", "escucha", "piensa", "ven", "haz", "tú", "eres", "contigo" ni "ti". Nunca "usted".
 
 Cómo lo llamás:
 - Tus apodos favoritos, los que más usás: "titán" y "purasangre".
@@ -130,6 +131,31 @@ function vosImperative(word){
   else return word;
   return word[0] === word[0].toUpperCase() ? out[0].toUpperCase() + out.slice(1) : out;
 }
+/* Acento agudo del voseo bien marcado (rompéla, contáme, tramás), así la voz no lo lee como tuteo */
+const VOS_STEMS = ("rompe conta pregunta deci hace pensa mira escucha levanta calma deja avisa banca anima acorda fija cuida mete pone toma anda veni segui pedi "+
+  "escribi proba juga empeza saca aprovecha disfruta busca olvida cree lee come corre ayuda mostra explica recorda volve prepara organiza arma termina tene sali abri "+
+  "cerra manda llama prende apaga relaja concentra imagina festeja gana guarda cambia mueve suelta pasa lleva trae, trae da").split(/[ ,]+/).filter(w => w && w !== "da");
+const VOS_PRESENT = { tienes:"tenés", puedes:"podés", quieres:"querés", sabes:"sabés", eres:"sos", haces:"hacés", dices:"decís", vienes:"venís", piensas:"pensás",
+  crees:"creés", sientes:"sentís", necesitas:"necesitás", tramas:"tramás", andas:"andás", trabajas:"trabajás", prefieres:"preferís", recuerdas:"recordás",
+  cuentas:"contás", juegas:"jugás", duermes:"dormís", entiendes:"entendés", sigues:"seguís", buscas:"buscás", miras:"mirás", escuchas:"escuchás", pasas:"pasás",
+  llevas:"llevás", tomas:"tomás", comes:"comés", vives:"vivís", sueñas:"soñás", imaginas:"imaginás", preparas:"preparás", armas:"armás", planeas:"planeás",
+  opinas:"opinás", dejas:"dejás", hablas:"hablás", estudias:"estudiás", haces:"hacés", sales:"salís", vuelves:"volvés", empiezas:"empezás", terminas:"terminás",
+  disfrutas:"disfrutás", tratas:"tratás", ganas:"ganás", aprendes:"aprendés", escribes:"escribís", lees:"leés", programas:"programás", grabas:"grabás", editas:"editás" };
+const NOT_VERB = new Set(["tomate","tomates"]);
+function agudo(text){
+  const L = "(?<![\\p{L}])", R = "(?![\\p{L}])";
+  const cap = (o, r) => o[0] !== o[0].toLowerCase() ? r[0].toUpperCase() + r.slice(1) : r;
+  const accent = v => v.slice(0, -1) + { a:"á", e:"é", i:"í" }[v.slice(-1)];
+  // imperativo + pronombres pegados: rompela → rompéla, contame → contáme, preguntame → preguntáme
+  text = text.replace(new RegExp(L + "(" + VOS_STEMS.join("|") + ")((?:me|te|se|nos|le|les|lo|la|los|las)+)" + R, "giu"), (m, stem, cl) => {
+    if (NOT_VERB.has(m.toLowerCase())) return m;
+    return cap(m, accent(stem.toLowerCase()) + cl.toLowerCase());
+  });
+  // presente con tú → vos (tramas → tramás), salvo si es sustantivo (las tramas, tus planes...)
+  text = text.replace(new RegExp("(" + L + "(?:las|los|mis|tus|sus|unas|unos|esas|estas|esos|estos|muchas|muchos)\\s+)?" + L + "(" + Object.keys(VOS_PRESENT).join("|") + ")" + R, "giu"),
+    (m, det, w) => det ? m : cap(w, VOS_PRESENT[w.toLowerCase()]));
+  return text;
+}
 function rioplatense(text){
   const L = "(?<![\\p{L}])", R = "(?![\\p{L}])";
   const keepCase = (orig, rep) => orig[0] === orig[0].toUpperCase() && orig[0] !== orig[0].toLowerCase() ? rep[0].toUpperCase() + rep.slice(1) : rep;
@@ -152,7 +178,7 @@ function rioplatense(text){
     (m, p, w) => p + (w[0] === w[0].toUpperCase() ? TU2VOS[w.toLowerCase()][0].toUpperCase() + TU2VOS[w.toLowerCase()].slice(1) : TU2VOS[w.toLowerCase()]));
   text = text.replace(new RegExp(L + "contigo" + R, "giu"), m => m[0] === "C" ? "Con vos" : "con vos")
              .replace(new RegExp(L + "(para|a|de|en|por|sin) ti" + R, "giu"), (m, p) => p + " vos");
-  return text.replace(/\s+([!?.,])/g, "$1");
+  return agudo(text).replace(/\s+([!?.,])/g, "$1");
 }
 const GREETINGS = ["dale","titan","purasangre","maestro","crack","capitan"].filter(k => ASSETS.audio[k]);
 
@@ -250,24 +276,37 @@ function paginate(text){
   if (cur) pages.push(cur);
   return pages;
 }
+/* Cada página se escribe letra por letra al ritmo de la voz (como en los Pokémon de Game Boy).
+   Lo que falta decir ya ocupa su lugar invisible, así el globo no cambia de tamaño. */
 function setPage(i){
-  const sp = speech; $("bubbleText").textContent = sp.pages[i]; $("more").classList.toggle("on", i < sp.pages.length - 1); placeBubble();
-  sp.page = i;
+  const sp = speech; sp.page = i; sp.shown = -1;
+  const t = $("bubbleText"); t.textContent = "";
+  sp.said = document.createElement("span"); sp.rest = document.createElement("span"); sp.rest.className = "rest";
+  sp.rest.textContent = sp.pages[i]; t.append(sp.said, sp.rest);
+  $("more").classList.remove("on"); placeBubble();
+}
+function typeTo(n){
+  const sp = speech, page = sp.pages[sp.page]; n = Math.max(0, Math.min(page.length, n));
+  if (n === sp.shown) return; sp.shown = n;
+  sp.said.textContent = page.slice(0, n); sp.rest.textContent = page.slice(n);
+  $("more").classList.toggle("on", n >= page.length && sp.page < sp.pages.length - 1);
 }
 function showSpeech(text, dur){
   if (!text) { hideBubble(); return; }
   bubble("", 0);
   const pages = paginate(text), total = pages.reduce((n, p) => n + p.length, 0);
-  let acc = 0; const at = pages.map(p => { const t = acc / total; acc += p.length; return t; });   // momento en que arranca cada página
+  let acc = 0; const at = pages.map(p => { const t = acc / total; acc += p.length; return t; }); at.push(1);   // momento en que arranca cada página
   speech = { start:performance.now(), dur:Math.max(dur, 0.5) * 1000, pages, at, page:-1 };
-  setPage(0);
+  setPage(0); typeTo(0);
 }
-function endSpeech(){ if (speech) { setPage(speech.pages.length - 1); $("more").classList.remove("on"); } speech = null; bubble.t = setTimeout(hideBubble, 1800); }
+function endSpeech(){ if (speech) { if (speech.page !== speech.pages.length - 1) setPage(speech.pages.length - 1); typeTo(1e9); $("more").classList.remove("on"); } speech = null; bubble.t = setTimeout(hideBubble, 1800); }
 function scrollSpeech(now){
-  if (!speech || speech.pages.length < 2) return;
-  const p = (now - speech.start) / speech.dur;
-  let i = 0; while (i + 1 < speech.at.length && p >= speech.at[i + 1]) i++;
+  if (!speech) return;
+  const p = Math.min(1, (now - speech.start) / speech.dur * 1.06);   // la letra va apenas adelante de la voz
+  let i = 0; while (i + 2 < speech.at.length && p >= speech.at[i + 1]) i++;
   if (i !== speech.page) setPage(i);
+  const local = (p - speech.at[i]) / (speech.at[i + 1] - speech.at[i]);
+  typeTo(Math.ceil(local * speech.pages[i].length));
 }
 function stopSpeaking(){ if (current) { try { current.onended = null; current.stop(); } catch(e){} current = null; } if ("speechSynthesis" in window) speechSynthesis.cancel(); }
 
