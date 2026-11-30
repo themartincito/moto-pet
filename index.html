@@ -460,7 +460,8 @@ async function converse(userText){
    El primer toque activa el "modo charla": después de cada respuesta vuelve a escuchar solo.
    Tocar mientras escucha pausa la charla. */
 const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-let chatMode = false, rec = null, netFails = 0, quickFails = 0;
+let chatMode = false, userChat = false, rec = null, netFails = 0, quickFails = 0, silentRounds = 0;
+const MAX_SILENT_ROUNDS = 2;   // ~10 s esperando sin que hables y deja de abrir el micrófono (cada vez que lo abre, Android pita)
 function micOn(on){ if (on) { if ($("bubbleText").textContent !== "Te escucho..." || !$("bubble").classList.contains("show")) bubble("Te escucho...", 0); } else if ($("bubbleText").textContent === "Te escucho...") hideBubble(); }
 function stopListening(){ if (rec) { const r = rec; rec = null; try { r.abort(); } catch(e){} } micOn(false); if (st.mode === "listening") st.mode = "idle"; }
 function listen(){
@@ -482,11 +483,14 @@ function listen(){
     rec = null;
     if (st.mode !== "listening") { micOn(false); return; }
     st.mode = "idle";
-    if (heard) { quickFails = 0; micOn(false); converse(heard); return; }
+    if (heard) { quickFails = 0; silentRounds = 0; micOn(false); converse(heard); return; }
     if (!chatMode) { micOn(false); return; }
     // Silencio: vuelve a escuchar. Si el celu corta el micrófono enseguida una y otra vez
     // (pasa en algunos Android), espera cada vez más para no quedar pitando en loop.
     const quick = performance.now() - started < 2500;
+    if (!quick && ++silentRounds >= MAX_SILENT_ROUNDS) {      // nadie habla: descansa el micrófono hasta que lo toques o vuelvas
+      chatMode = false; silentRounds = 0; micOn(false); bubble("Tocame cuando quieras hablar.", 2500); return;
+    }
     quickFails = quick ? quickFails + 1 : 0;
     if (quickFails >= 5) {
       chatMode = false; quickFails = 0; micOn(false);
@@ -497,15 +501,15 @@ function listen(){
   try { r.start(); } catch(e){ rec = null; micOn(false); st.mode = "idle"; status("No pude abrir el micrófono."); }
 }
 function toggleChat(){
-  if (st.mode === "listening") { chatMode = false; stopListening(); bubble("Charla en pausa. Tocame para seguir.", 2500); return; }
-  chatMode = true; listen();
+  if (st.mode === "listening") { chatMode = userChat = false; stopListening(); bubble("Charla en pausa. Tocame para seguir.", 2500); return; }
+  chatMode = userChat = true; silentRounds = 0; listen();
 }
 
 /* ===================== Dormir, despertar y pausa ===================== */
 function sleep(){ if (st.mode === "sleeping" || st.mode === "speaking" || st.mode === "thinking") return; if (turnsSinceMemory) { turnsSinceMemory = 0; updateMemory(); } stopListening(); st.mode = "sleeping"; hideBubble(); placeDream(); $("dream").classList.add("on"); }
 function wake(greet){
   const was = st.mode === "sleeping"; if (was) st.mode = "idle"; $("dream").classList.remove("on"); bounce();
-  const resume = () => { if (chatMode && st.mode === "idle") listen(); };
+  const resume = () => { if (userChat) { chatMode = true; silentRounds = 0; } if (chatMode && st.mode === "idle") listen(); };
   if (greet) setTimeout(async () => { if (st.mode === "idle") await speak(pick(GREETINGS)); setTimeout(resume, 400); }, 350); else setTimeout(resume, 400);
 }
 function pauseReminder(){
@@ -610,7 +614,7 @@ $("start").addEventListener("click", async () => {
   if (!cfg().gemini) status("Tocá ⚙ y cargá la clave de Gemini para charlar");
   speak(HELLO); initCamera();
 });
-$("stage").addEventListener("click", () => { if (!ac) return; goFullscreen(); if (st.mode === "sleeping") { wake(false); chatMode = true; return; } toggleChat(); });
+$("stage").addEventListener("click", () => { if (!ac) return; goFullscreen(); if (st.mode === "sleeping") { userChat = true; wake(false); return; } toggleChat(); });
 addEventListener("keydown", e => { if (ac && e.key === " " && document.activeElement.tagName !== "INPUT") { e.preventDefault(); toggleChat(); } });
 </script>
 </body>
