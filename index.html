@@ -463,10 +463,79 @@ const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 let chatMode = false, userChat = false, rec = null, netFails = 0, quickFails = 0, silentRounds = 0;
 const MAX_SILENT_ROUNDS = 2;   // ~10 s esperando sin que hables y deja de abrir el micrófono (cada vez que lo abre, Android pita)
 function micOn(on){ if (on) { if ($("bubbleText").textContent !== "Te escucho..." || !$("bubble").classList.contains("show")) bubble("Te escucho...", 0); } else if ($("bubbleText").textContent === "Te escucho...") hideBubble(); }
-function stopListening(){ if (rec) { const r = rec; rec = null; try { r.abort(); } catch(e){} } micOn(false); if (st.mode === "listening") st.mode = "idle"; }
+function stopListening(){ if (ear && st.mode === "listening") { st.mode = "idle"; micOn(false); return; } if (rec) { const r = rec; rec = null; try { r.abort(); } catch(e){} } micOn(false); if (st.mode === "listening") st.mode = "idle"; }
+/* ===== Oído propio: micrófono siempre abierto, sin pitidos =====
+   En vez del reconocimiento de Android (que pita cada vez que abre y cierra), el pet escucha el micrófono
+   todo el tiempo, detecta cuándo empezás y terminás de hablar, y le manda ese audio a Gemini para pasarlo a texto.
+   Si no hay clave de Gemini o el micrófono falla, vuelve al método viejo. */
+const EAR = { minSpeech:0.45, endSilence:0.9, maxSpeech:15, preRoll:0.4 };
+let ear = null;            // null = sin probar, false = no disponible
+async function startEar(){
+  if (ear !== null) return ear;
+  if (!cfg().gemini || !navigator.mediaDevices) return ear = false;
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio:{ echoCancellation:true, noiseSuppression:true, autoGainControl:true } });
+    const src = ac.createMediaStreamSource(stream), proc = ac.createScriptProcessor(2048, 1, 1), mute = ac.createGain(); mute.gain.value = 0;
+    src.connect(proc); proc.connect(mute); mute.connect(ac.destination);
+    const sr = ac.sampleRate, frame = 2048 / sr;
+    const e = ear = { floor:0.01, talking:false, voiced:0, quiet:0, chunks:[], pre:[], above:0 };
+    proc.onaudioprocess = ev => {
+      const d = new Float32Array(ev.inputBuffer.getChannelData(0)); let sum = 0; for (let i = 0; i < d.length; i++) sum += d[i] * d[i];
+      const rms = Math.sqrt(sum / d.length), thr = Math.max(0.012, e.floor * 3.2);
+      if (st.mode !== "listening") { e.talking = false; e.chunks = []; e.pre = []; e.above = 0; e.floor = e.floor * 0.98 + rms * 0.02; return; }
+      if (!e.talking) {
+        e.pre.push(d); while (e.pre.length * frame > EAR.preRoll) e.pre.shift();
+        if (rms > thr) { if (++e.above >= 3) { e.talking = true; e.chunks = e.pre.slice(); e.pre = []; e.voiced = 0; e.quiet = 0; } }
+        else { e.above = 0; e.floor = e.floor * 0.97 + rms * 0.03; }
+        return;
+      }
+      e.chunks.push(d);
+      if (rms > thr * 0.7) { e.voiced += frame; e.quiet = 0; } else e.quiet += frame;
+      const total = e.chunks.length * frame;
+      if (e.quiet >= EAR.endSilence || total >= EAR.maxSpeech) {
+        const chunks = e.chunks; e.talking = false; e.chunks = []; e.above = 0;
+        if (e.voiced >= EAR.minSpeech) heardAudio(chunks, sr);
+      }
+    };
+    return ear;
+  } catch (err) { return ear = false; }
+}
+function toWav(chunks, sr){
+  const ratio = sr / 16000, n = chunks.reduce((a, c) => a + c.length, 0), all = new Float32Array(n); let o = 0;
+  for (const c of chunks) { all.set(c, o); o += c.length; }
+  const len = Math.floor(n / ratio), buf = new ArrayBuffer(44 + len * 2), v = new DataView(buf);
+  const w = (p, t) => { for (let i = 0; i < t.length; i++) v.setUint8(p + i, t.charCodeAt(i)); };
+  w(0, "RIFF"); v.setUint32(4, 36 + len * 2, true); w(8, "WAVEfmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, 16000, true); v.setUint32(28, 32000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, "data"); v.setUint32(40, len * 2, true);
+  for (let i = 0; i < len; i++) { let a = 0, k0 = Math.floor(i * ratio), k1 = Math.min(n, Math.floor((i + 1) * ratio)); for (let k = k0; k < k1; k++) a += all[k]; a /= Math.max(1, k1 - k0);
+    v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, a)) * 0x7fff, true); }
+  return bufToB64(buf);
+}
+async function heardAudio(chunks, sr){
+  if (st.mode !== "listening") return;
+  st.mode = "thinking"; bubble("Mmm...", 0);
+  let text = "";
+  try {
+    const key = cfg().gemini, model = await geminiModel(key);
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/${model}:generateContent`, {
+      method:"POST", headers:{ "x-goog-api-key":key, "Content-Type":"application/json" },
+      body: JSON.stringify({ contents:[{ role:"user", parts:[ { inline_data:{ mime_type:"audio/wav", data:toWav(chunks, sr) } },
+        { text:"Transcribí exactamente lo que dice la persona (castellano rioplatense). Devolvé solo la frase, sin comillas. Si no hay una frase hablada clara (ruido, música, tele, golpes o silencio), devolvé solo: <nada>" } ] }],
+        generationConfig:{ temperature:0, maxOutputTokens:200 } })
+    });
+    if (r.ok) { const data = await r.json(); text = ((data.candidates?.[0]?.content?.parts) || []).map(p => p.text || "").join("").trim(); }
+  } catch (e) {}
+  if (!text || /<\s*nada\s*>/i.test(text) || text.replace(/[^\p{L}]/gu, "").length < 2) {   // ruido: sigue escuchando callado
+    st.mode = "idle"; if (chatMode) listen(); else hideBubble(); return;
+  }
+  st.mode = "idle"; converse(text);
+}
+
 function listen(){
   if (st.mode === "speaking") { stopSpeaking(); st.mode = "idle"; }
   if (st.mode !== "idle") return;
+  if (ear === null && cfg().gemini) { st.mode = "listening"; micOn(true); startEar().then(ok => { if (!ok && st.mode === "listening") { st.mode = "idle"; listen(); } }); return; }
+  if (ear) { st.mode = "listening"; micOn(true); return; }   // oído propio: queda abierto, sin pitidos
   if (!Recognition) { status("Este navegador no puede escuchar. Usá Chrome."); return; }
   const r = new Recognition(); r.lang = "es-AR"; r.interimResults = false; r.maxAlternatives = 1;
   let heard = "", started = performance.now();
