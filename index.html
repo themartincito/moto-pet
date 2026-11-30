@@ -589,9 +589,11 @@ function pauseReminder(){
 
 /* ===================== Loop principal ===================== */
 function tick(now){
-  if (st.mode === "idle" && !st.blink && now > st.nextBlink){
-    st.blink = 1; setTimeout(() => st.blink = 2, 70); setTimeout(() => st.blink = 1, 150); setTimeout(() => st.blink = 0, 220);
-    st.nextBlink = now + 2200 + Math.random() * 4000;
+  // Parpadea cuando está quieto, escuchando o pensando (antes solo en "idle", y con el micrófono abierto casi nunca lo estaba)
+  if ((st.mode === "idle" || st.mode === "listening" || st.mode === "thinking") && !st.blink && now > st.nextBlink){
+    const blinkOnce = d => { setTimeout(() => st.blink = 1, d); setTimeout(() => st.blink = 2, d + 70); setTimeout(() => st.blink = 1, d + 150); setTimeout(() => st.blink = 0, d + 220); };
+    st.blink = 1; blinkOnce(0); if (Math.random() < 0.2) blinkOnce(380);      // a veces, doble parpadeo
+    st.nextBlink = now + 2500 + Math.random() * 3500;
   }
   if (st.mode === "speaking"){
     if (current){ analyser.getFloatTimeDomainData(pcm); let s = 0; for (let i = 0; i < pcm.length; i++) s += pcm[i] * pcm[i]; st.mouth = Math.max(1, Math.min(5, 1 + Math.round(Math.sqrt(s / pcm.length) * 28))); }
