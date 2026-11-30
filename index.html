@@ -576,6 +576,7 @@ function toggleChat(){
 
 /* ===================== Dormir, despertar y pausa ===================== */
 function sleep(){ if (st.mode === "sleeping" || st.mode === "speaking" || st.mode === "thinking") return; if (turnsSinceMemory) { turnsSinceMemory = 0; updateMemory(); } stopListening(); st.mode = "sleeping"; hideBubble(); placeDream(); $("dream").classList.add("on"); }
+const SHOW_SLEEP = new URLSearchParams(location.search).has("dormido");   // ?dormido: arranca dormido y la cámara no lo despierta (para mostrarlo)
 function wake(greet){
   const was = st.mode === "sleeping"; if (was) st.mode = "idle"; $("dream").classList.remove("on"); bounce();
   const resume = () => { if (userChat) { chatMode = true; silentRounds = 0; } if (chatMode && st.mode === "idle") listen(); };
@@ -630,7 +631,8 @@ function detectLoop(){
     const face = (detector.detectForVideo(video, performance.now()).detections || [])[0];
     if (face){
       const away = (Date.now() - st.lastSeen) / 1000;
-      if (!st.everSeen || away > TIMING.greetAfterAwaySec){ wake(true); st.sitStart = Date.now(); st.pauseShown = false; }
+      if (SHOW_SLEEP) { /* modo demostración: sigue durmiendo */ }
+      else if (!st.everSeen || away > TIMING.greetAfterAwaySec){ wake(true); st.sitStart = Date.now(); st.pauseShown = false; }
       else if (st.mode === "sleeping") wake(false);
       st.lastSeen = Date.now(); st.everSeen = true;
       const cx = (face.boundingBox.originX + face.boundingBox.width / 2) / video.videoWidth;
@@ -683,6 +685,7 @@ $("start").addEventListener("click", async () => {
   goFullscreen();
   keepScreenOn(); requestAnimationFrame(tick);
   if (!cfg().gemini) status("Tocá ⚙ y cargá la clave de Gemini para charlar");
+  if (SHOW_SLEEP) { sleep(); initCamera(); return; }
   speak(HELLO); initCamera();
 });
 $("stage").addEventListener("click", () => { if (!ac) return; goFullscreen(); if (st.mode === "sleeping") { userChat = true; wake(false); return; } toggleChat(); });
